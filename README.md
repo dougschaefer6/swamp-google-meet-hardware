@@ -9,7 +9,7 @@ structured swamp data artifacts.
 This is built for managed-service operators and IT teams who run Meet hardware
 fleets and want device-level observability without relying on the Workspace
 admin console UI. It uses a service account with domain-wide delegation, so no
-interactive authentication is required — the extension authenticates as a
+interactive authentication is required, as the extension authenticates as a
 designated admin user and pulls events server-side.
 
 The Reports API `meet_hardware` activity feed is Google's documented audit
@@ -27,6 +27,11 @@ family, is counted per device in `unmappedEvents` rather than dropped.
 
 ## Prerequisites
 
+The extension needs a Workspace tenant with Meet hardware in it and a service
+account that Workspace trusts to read the audit feed on an admin's behalf, which
+means setup work on both the GCP side and the Workspace side before the first
+`sync` will return anything.
+
 - Google Workspace tenant with at least one Meet hardware device (Logitech Rally
   Bar, Acer Chromebox, Asus Hangouts Meet kit, etc.)
 - A GCP project with the Admin SDK API enabled
@@ -40,6 +45,8 @@ family, is counted per device in `unmappedEvents` rather than dropped.
 - Swamp installed and a repository initialized
 
 ## Installation
+
+The extension installs from the swamp registry:
 
 ```bash
 swamp extension pull @dougschaefer/google-meet-hardware
@@ -62,13 +69,18 @@ swamp model create @dougschaefer/google-meet-hardware meet-devices \
   --global-arg 'adminEmail=admin@example.com'
 ```
 
-The `adminEmail` must be a real Workspace admin in your tenant — the service
+The `adminEmail` must be a real Workspace admin in your tenant, because the service
 account impersonates this user when calling the Reports API. `customerId` is
 optional: when you set it, it is sent as the Reports API `customerId` query
 parameter, which scopes the request to that customer. When you leave it out, the
 API reports on the impersonated admin's own customer.
 
 ## Methods
+
+Four methods cover the extension: `sync` is the one to schedule, `events` gives
+you the raw audit feed for troubleshooting, and `list-devices` and
+`device-status` rebuild state from a longer 30-day window when you need the whole
+fleet or one device recomputed.
 
 | Method          | Description                                                                                                                                                                            |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -112,6 +124,9 @@ stored record, `status` and `powerState` now start as `unknown`; `awake` is no
 longer assumed.
 
 ## Usage
+
+In day-to-day use you run `sync` and then read the device records it writes,
+either through `swamp data` or through CEL from a workflow.
 
 ```bash
 swamp model method run meet-devices sync
@@ -177,7 +192,7 @@ Sample output schema for a single device:
 The Workspace Reports API only exposes `meet_hardware` events to admin users.
 OAuth user-token flows would require an interactive admin to log in, store a
 refresh token, and rotate it periodically. Service accounts with domain-wide
-delegation skip all of that — the GCP-side key is the only credential, and it
+delegation skip all of that, since the GCP-side key is the only credential, and it
 has scoped read-only access to one specific API. This is the pattern Google
 documents for server-to-server access to Workspace APIs.
 
@@ -201,16 +216,16 @@ data model.
 
 ## Polling Cadence
 
-The Reports API has a 1–3 hour delay before events become queryable. A 5-minute
-polling interval is appropriate — events finalize hours later but state
-computation needs to refresh frequently enough to stay current. Run `sync` on a
+The Reports API has a one to three hour delay before events become queryable. A
+5-minute polling interval is still appropriate, because although events finalize
+hours later, state computation needs to refresh often enough to stay current. Run `sync` on a
 swamp workflow with cron-style scheduling.
 
 ## Quality and Testing
 
 This extension has been tested against live Workspace tenants with Logitech
-Rally Bar and Acer Chromebox Meet hardware. The maintainer is solely responsible
-for this integration. Google does not provide direct support for third-party
+Rally Bar and Acer Chromebox Meet hardware. I am solely responsible for this
+integration. Google does not provide direct support for third-party
 swamp extensions.
 
 ## License
